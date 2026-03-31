@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Binary Mission: Pro Decoder</title>
+    <style>
+        :root {
+            --neon-blue: #00d2ff;
+            --neon-green: #39ff14;
+            --neon-pink: #ff007f;
+            --bg: #0a0e17;
+            --panel: #161b22;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            color: white;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0;
+            padding: 20px;
+            overflow-x: hidden;
+        }
+
+        .container {
+            width: 90%;
+            max-width: 800px;
+            background: var(--panel);
+            padding: 25px;
+            border-radius: 20px;
+            border: 2px solid #30363d;
+            text-align: center;
+            position: relative;
+            box-shadow: 0 0 25px rgba(0,0,0,0.6);
+            transition: all 0.3s ease;
+        }
+
+        .hidden { display: none !important; }
+
+        .controls-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        select, .toggle-btn {
+            padding: 8px;
+            border-radius: 5px;
+            background: #0d1117;
+            color: var(--neon-blue);
+            border: 1px solid var(--neon-blue);
+            cursor: pointer;
+        }
+
+        .status-bar {
+            display: flex;
+            justify-content: space-around;
+            background: #000;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            font-weight: bold;
+            color: var(--neon-blue);
+            font-size: 1.1rem;
+            border: 1px solid #333;
+        }
+
+        .binary-display {
+            background: #000;
+            padding: 25px;
+            border-radius: 15px;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 1.8rem;
+            color: var(--neon-green);
+            letter-spacing: 4px;
+            margin: 20px 0;
+            min-height: 60px;
+            word-wrap: break-word;
+            border: 1px solid #222;
+        }
+
+        .shake { animation: shake 0.4s; }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-10px); }
+            75% { transform: translateX(10px); }
+        }
+
+        .flash-success { animation: flashG 0.5s; }
+        @keyframes flashG {
+            0% { background-color: rgba(57, 255, 20, 0.2); }
+            100% { background-color: transparent; }
+        }
+
+        button {
+            padding: 12px 24px;
+            font-size: 1rem;
+            font-weight: bold;
+            border-radius: 10px;
+            cursor: pointer;
+            border: none;
+            transition: transform 0.1s;
+        }
+        button:active { transform: scale(0.95); }
+
+        .btn-start { background: var(--neon-green); color: black; font-size: 1.5rem; width: 100%; }
+        .btn-pause { background: #f39c12; color: white; }
+        .btn-decode { background: var(--neon-blue); color: white; }
+        
+        input {
+            padding: 15px;
+            font-size: 1.4rem;
+            border-radius: 10px;
+            border: 2px solid var(--neon-blue);
+            background: #0d1117;
+            color: white;
+            text-transform: uppercase;
+            text-align: center;
+            width: 70%;
+            margin-bottom: 10px;
+        }
+
+        .leaderboard {
+            margin-top: 15px;
+            font-size: 0.9rem;
+            color: #aaa;
+            padding: 10px;
+            border-top: 1px dashed #444;
+        }
+
+        .key-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(85px, 1fr));
+            gap: 5px;
+            font-size: 0.75rem;
+            background: #111;
+            padding: 12px;
+            margin-top: 15px;
+            border-radius: 10px;
+            border: 1px solid #222;
+        }
+
+        #pause-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(10, 14, 23, 0.98);
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            border-radius: 20px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container" id="main-container">
+        <h1 id="game-title">🛰️ Binary Mission</h1>
+        
+        <!-- SETTINGS ROW -->
+        <div id="settings-bar" class="controls-row">
+            <div>
+                <label>Level:</label>
+                <select id="level-select">
+                    <option value="easy">Easy (Short)</option>
+                    <option value="medium" selected>Medium (Normal)</option>
+                    <option value="hard">Hard (Long)</option>
+                </select>
+            </div>
+            <button id="alien-toggle" class="toggle-btn" onclick="toggleAlienMode()">👽 Alien Mode: OFF</button>
+        </div>
+
+        <!-- START SCREEN -->
+        <div id="screen-start">
+            <p>Decode <strong>5 words</strong> to win the mission!</p>
+            <button class="btn-start" onclick="startGame()">START MISSION</button>
+            <div class="leaderboard" id="best-score-display">Best Time: --</div>
+        </div>
+
+        <!-- PLAY SCREEN -->
+        <div id="screen-game" class="hidden">
+            <div class="status-bar">
+                <span>⏱ Time: <span id="timer-val">0</span>s</span>
+                <span>✅ Progress: <span id="score-val">0</span>/5</span>
+            </div>
+
+            <div id="pause-overlay" class="hidden">
+                <h1 style="color: var(--neon-pink);">PAUSED</h1>
+                <button class="btn-decode" onclick="resumeGame()">RESUME</button>
+            </div>
+
+            <div class="binary-display" id="binary-text">---</div>
+            <input type="text" id="user-input" placeholder="DECODE HERE..." autocomplete="off">
+            
+            <div style="margin-top: 10px;">
+                <button class="btn-decode" onclick="checkAnswer()">SUBMIT</button>
+                <button class="btn-pause" onclick="pauseGame()">PAUSE</button>
+            </div>
+            <div id="feedback" style="height: 30px; margin-top: 10px; font-weight: bold;"></div>
+            <div id="key-table" class="key-grid"></div>
+        </div>
+
+        <!-- WIN SCREEN -->
+        <div id="screen-win" class="hidden">
+            <div style="background: var(--neon-green); color: black; padding: 40px; border-radius: 20px;">
+                <h1>🏆 MISSION COMPLETE!</h1>
+                <h2 id="final-stats">Time: 0s</h2>
+                <p id="new-record" style="font-weight: bold; display: none;">🔥 NEW RECORD! 🔥</p>
+                <!-- FIXED: No more location.reload() -->
+                <button onclick="resetToMenu()" style="background: black; color: white; width: 100%;">PLAY AGAIN</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- CREATOR SECTION -->
+    <div class="container" style="margin-top: 20px; border-style: dashed;">
+        <h3>🛠️ Word Creator</h3>
+        <input type="text" id="custom-word" placeholder="Add word..." style="width: 40%; font-size: 1rem;">
+        <button class="btn-decode" onclick="addCustom()">Add Word</button>
+        <div id="creator-msg" style="font-size: 0.8rem; margin-top: 10px;"></div>
+    </div>
+
+    <script>
+        const vocab = ["STAR", "MOON", "MARS", "DATA", "CODE", "SHIP", "ALIEN", "ROBOT", "EARTH", "SPACE", "LIGHT", "TIME", "MATH", "SUN", "GALAXY", "ORBIT", "NEBULA", "COMET", "ROCKET", "SYSTEM", "VORTEX", "STARDUST", "PROGRAM", "GRAVITY", "STATION"];
+        let customVocab = [];
+        let currentWord = "";
+        let score = 0;
+        const goal = 5;
+        let seconds = 0;
+        let timerInterval;
+        let isPaused = false;
+        let alienMode = false;
+        const alpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+        // Sound System
+        let audioCtx;
+        function initAudio() {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+
+        function playTone(freq, duration, type) {
+            if(!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        function getBin(c) {
+            let idx = alpha.indexOf(c) + 1;
+            if (alienMode) idx = 27 - idx; 
+            return idx.toString(2).padStart(5, '0');
+        }
+
+        function updateKeyUI() {
+            const keyDiv = document.getElementById('key-table');
+            keyDiv.innerHTML = "";
+            alpha.split('').forEach(c => {
+                keyDiv.innerHTML += `<div><strong>${c}</strong>:${getBin(c)}</div>`;
+            });
+        }
+
+        function toggleAlienMode() {
+            alienMode = !alienMode;
+            document.getElementById('alien-toggle').innerText = `👽 Alien Mode: ${alienMode ? 'ON' : 'OFF'}`;
+            updateKeyUI();
+        }
+
+        function updateLeaderboardDisplay() {
+            const level = document.getElementById('level-select').value;
+            const best = localStorage.getItem(`binaryBest_${level}`);
+            document.getElementById('best-score-display').innerText = best ? `Best Time (${level}): ${best}s` : `Best Time (${level}): --`;
+        }
+
+        function startGame() {
+            initAudio(); // Initialize audio on first real click
+            document.getElementById('screen-start').classList.add('hidden');
+            document.getElementById('settings-bar').classList.add('hidden');
+            document.getElementById('screen-game').classList.remove('hidden');
+            score = 0;
+            seconds = 0;
+            document.getElementById('score-val').innerText = "0";
+            document.getElementById('timer-val').innerText = "0";
+            updateKeyUI();
+            pickWord();
+            startTimer();
+        }
+
+        function startTimer() {
+            clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                if(!isPaused) {
+                    seconds++;
+                    document.getElementById('timer-val').innerText = seconds;
+                }
+            }, 1000);
+        }
+
+        // FIXED: Function to go back to menu without refreshing page
+        function resetToMenu() {
+            document.getElementById('screen-win').classList.add('hidden');
+            document.getElementById('screen-start').classList.remove('hidden');
+            document.getElementById('settings-bar').classList.remove('hidden');
+            document.getElementById('new-record').style.display = 'none';
+            updateLeaderboardDisplay();
+        }
+
+        function pauseGame() { isPaused = true; document.getElementById('pause-overlay').classList.remove('hidden'); }
+        function resumeGame() { isPaused = false; document.getElementById('pause-overlay').classList.add('hidden'); }
+
+        function pickWord() {
+            const level = document.getElementById('level-select').value;
+            const combined = [...vocab, ...customVocab];
+            let filtered = combined.filter(w => {
+                if (level === 'easy') return w.length <= 4;
+                if (level === 'medium') return w.length > 4 && w.length <= 6;
+                return w.length > 6;
+            });
+            if (filtered.length === 0) filtered = combined;
+
+            currentWord = filtered[Math.floor(Math.random() * filtered.length)];
+            document.getElementById('binary-text').innerText = currentWord.split('').map(c => getBin(c)).join(' ');
+            document.getElementById('user-input').value = "";
+            document.getElementById('feedback').innerText = "";
+        }
+
+        function checkAnswer() {
+            const inputEl = document.getElementById('user-input');
+            const guess = inputEl.value.trim().toUpperCase();
+            
+            if (guess === currentWord) {
+                playTone(800, 0.2, 'sine');
+                score++;
+                document.getElementById('score-val').innerText = score;
+                document.getElementById('main-container').classList.add('flash-success');
+                setTimeout(() => document.getElementById('main-container').classList.remove('flash-success'), 500);
+
+                if (score >= goal) {
+                    winGame();
+                } else {
+                    document.getElementById('feedback').innerText = "✅ CORRECT";
+                    setTimeout(pickWord, 600);
+                }
+            } else {
+                playTone(150, 0.3, 'sawtooth');
+                inputEl.classList.add('shake');
+                setTimeout(() => inputEl.classList.remove('shake'), 400);
+                document.getElementById('feedback').innerText = "❌ ERROR";
+            }
+        }
+
+        function winGame() {
+            clearInterval(timerInterval);
+            playTone(500, 0.2, 'square');
+            const level = document.getElementById('level-select').value;
+            const prevBest = localStorage.getItem(`binaryBest_${level}`);
+            
+            document.getElementById('screen-game').classList.add('hidden');
+            document.getElementById('screen-win').classList.remove('hidden');
+            document.getElementById('final-stats').innerText = `Finished 5 words in ${seconds} seconds!`;
+
+            if (!prevBest || seconds < parseInt(prevBest)) {
+                localStorage.setItem(`binaryBest_${level}`, seconds);
+                document.getElementById('new-record').style.display = 'block';
+            }
+        }
+
+        function addCustom() {
+            const input = document.getElementById('custom-word');
+            const word = input.value.trim().toUpperCase();
+            if (!word || word.length < 2) return;
+            customVocab.push(word);
+            document.getElementById('creator-msg').innerText = `✅ "${word}" added!`;
+            input.value = "";
+        }
+
+        document.getElementById("user-input").addEventListener("keypress", (e) => { if (e.key === "Enter") checkAnswer(); });
+        document.getElementById('level-select').addEventListener('change', updateLeaderboardDisplay);
+        
+        updateLeaderboardDisplay();
+        updateKeyUI();
+    </script>
+</body>
+</html>
